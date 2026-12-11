@@ -1,0 +1,54 @@
+name: Mirror approved TORI MIC package
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mirror.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '17,47 * * * *'
+permissions:
+  contents: write
+concurrency:
+  group: approved-package
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ORIGIN: https://tori-dev-center.tori320.workers.dev
+    steps:
+      - name: Verify and publish approved ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 "$ORIGIN/api/tk/package" > manifest.json
+          version=$(jq -er '.package.version | select(test("^[0-9]+(\\.[0-9]+){2,3}$"))' manifest.json)
+          sha=$(jq -er '.package.sha | select(test("^[a-f0-9]{64}$"))' manifest.json)
+          size=$(jq -er '.package.size | select(type=="number" and .>=1024 and .<=83886080)' manifest.json)
+          tag="v$version-${sha:0:12}"
+          if gh release view "$tag" --json isDraft,assets > existing.json 2>/dev/null; then
+            if jq -e --arg sha "$sha" --argjson size "$size" '.isDraft == false and any(.assets[]; .name=="TORI_MIC_PRO.zip" and .size==$size and .digest==("sha256:"+$sha))' existing.json >/dev/null; then
+              exit 0
+            fi
+            echo "Existing release requires inspection"; exit 1
+          fi
+          curl -fsSL --retry 3 --max-time 600 "$ORIGIN/download/latest.zip" -o TORI_MIC_PRO.zip
+          test "$(stat -c %s TORI_MIC_PRO.zip)" = "$size"
+          printf '%s  TORI_MIC_PRO.zip\n' "$sha" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          python - <<'PY'
+          import zipfile
+          with zipfile.ZipFile('TORI_MIC_PRO.zip') as z:
+              names = [n.lower().replace('\\','/') for n in z.namelist()]
+              assert any(n.endswith('.exe') and 'tori' in n and 'setup' not in n for n in names), 'Missing application'
+              assert any('setup' in n for n in names), 'Missing Setup'
+              assert any(n.endswith('.pdf') for n in names), 'Missing legal PDF'
+              assert any('license' in n for n in names), 'Missing licenses'
+              assert z.testzip() is None, 'Damaged ZIP'
+          PY
+          curl -fsSL "$ORIGIN/api/tk/package" | jq -e --arg sha "$sha" '.package.sha==$sha' >/dev/null
+          gh release create "$tag" --draft --target main --title "TORI MIC PRO $version" --notes "Official approved Windows distribution. SHA-256: $sha" TORI_MIC_PRO.zip SHA256SUMS.txt
+          gh release edit "$tag" --draft=false --latest
