@@ -29,8 +29,8 @@ jobs:
           sha=$(jq -er '.package.sha | select(test("^[a-f0-9]{64}$"))' manifest.json)
           size=$(jq -er '.package.size | select(type=="number" and .>=1024 and .<=83886080)' manifest.json)
           tag="v$version-${sha:0:12}"
-          if gh release view "$tag" --json isDraft,assets > existing.json 2>/dev/null; then
-            if jq -e --arg sha "$sha" --argjson size "$size" '.isDraft == false and any(.assets[]; .name=="TORI_MIC_PRO.zip" and .size==$size and .digest==("sha256:"+$sha))' existing.json >/dev/null; then
+          if gh api "repos/$GH_REPO/releases/tags/$tag" > existing.json 2>/dev/null; then
+            if jq -e --arg sha "$sha" --argjson size "$size" '.draft == false and any(.assets[]; .name=="TORI_MIC_PRO.zip" and .size==$size and .digest==("sha256:"+$sha))' existing.json >/dev/null; then
               exit 0
             fi
             echo "Existing release requires inspection"; exit 1
