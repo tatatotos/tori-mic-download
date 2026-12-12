@@ -40,13 +40,16 @@ jobs:
           printf '%s  TORI_MIC_PRO.zip\n' "$sha" > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           python - <<'PY'
-          import zipfile
+          import zipfile, json
           with zipfile.ZipFile('TORI_MIC_PRO.zip') as z:
               names = [n.lower().replace('\\','/') for n in z.namelist()]
               assert any(n.endswith('.exe') and 'tori' in n and 'setup' not in n for n in names), 'Missing application'
               assert any('setup' in n for n in names), 'Missing Setup'
               assert any(n.endswith('.pdf') for n in names), 'Missing legal PDF'
               assert any('license' in n for n in names), 'Missing licenses'
+              if tuple(map(int, json.load(open('manifest.json'))['package']['version'].split('.')[:3])) >= (17,5,14):
+                  assert '01_tori_mic_pro_user_guide_ko.pdf' in names, 'Missing Korean user guide'
+                  assert '02_release_notes.txt' in names, 'Missing release notes'
               assert z.testzip() is None, 'Damaged ZIP'
           PY
           curl -fsSL "$ORIGIN/api/tk/package" | jq -e --arg sha "$sha" '.package.sha==$sha' >/dev/null
