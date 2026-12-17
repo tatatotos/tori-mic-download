@@ -63,5 +63,9 @@ jobs:
             title="TORI MIC FREE & PRO v$version"
             notes="$(printf '%s\n' '30일 기본 트라이얼이 기간 제한 없는 FREE로 전환됐습니다.' '기존 PRO 이용권과 별도 PRO 7일 체험은 유지됩니다.' '내장 반주기 및 PC 반주 듣기·송출은 출시 예정으로, FREE와 PRO에서 잠겨 있습니다.' '' "SHA-256: $sha")"
           fi
+          if [ "$version" = "17.7.8" ]; then
+            title="TORI MIC FREE & PRO v$version"
+            notes="$(printf '%s\n' 'PRO에서 기존 PC 반주 모니터링과 가상 마이크 송출을 다시 사용할 수 있습니다.' '내장 노래방 반주기(Karaoke Studio)는 FREE와 PRO 모두 출시 예정입니다.' '기존 PRO 이용권과 기간 제한 없는 FREE는 그대로 유지됩니다.' '' "SHA-256: $sha")"
+          fi
           gh release create "$tag" --draft --target main --title "$title" --notes "$notes" TORI_MIC_PRO.zip SHA256SUMS.txt
           gh release edit "$tag" --draft=false --latest
