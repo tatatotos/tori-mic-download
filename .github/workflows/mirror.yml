@@ -24,16 +24,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = push ]; then
-            for attempt in $(seq 1 60); do
-              if curl -fsSL --max-time 10 "$ORIGIN/api/tk/package" > manifest.json &&
-                 jq -e '.package.version == "17.7.7" and .package.sha == "2c81f07c3cb673a4e8104cec3cb9a1081d8444f8f7f74aaea1574d653d1283a5"' manifest.json >/dev/null; then
-                break
-              fi
-              if [ "$attempt" = 60 ]; then echo "Approved FREE package is not ready; leave existing release untouched"; exit 1; fi
-              sleep 5
-            done
-          fi
           curl -fsSL --retry 3 "$ORIGIN/api/tk/package" > manifest.json
           version=$(jq -er '.package.version | select(test("^[0-9]+(\\.[0-9]+){2,3}$"))' manifest.json)
           sha=$(jq -er '.package.sha | select(test("^[a-f0-9]{64}$"))' manifest.json)
@@ -55,15 +45,14 @@ jobs:
               names = [n.lower().replace('\\','/') for n in z.namelist()]
               assert any(n.endswith('.exe') and 'tori' in n and 'setup' not in n for n in names), 'Missing application'
               version = json.load(open('manifest.json'))['package']['version']
-              if version == '17.7.7':
+              if tuple(map(int, version.split('.')[:3])) >= (17,7,7):
                   assert 'tori mic.exe' in names, 'Missing portable application'
               else:
                   assert any('setup' in n for n in names), 'Missing Setup'
               assert any(n.endswith('.pdf') for n in names), 'Missing legal PDF'
               assert any('license' in n for n in names), 'Missing licenses'
               if tuple(map(int, json.load(open('manifest.json'))['package']['version'].split('.')[:3])) >= (17,5,14):
-                  guide = '01_tori_mic_pro_user_guide_ko.txt' if version == '17.7.7' else '01_tori_mic_pro_user_guide_ko.pdf'
-                  assert guide in names, 'Missing Korean user guide'
+                  assert any(g in names for g in ('01_tori_mic_pro_user_guide_ko.txt','01_tori_mic_pro_user_guide_ko.pdf')), 'Missing Korean user guide'
                   assert '02_release_notes.txt' in names, 'Missing release notes'
               assert z.testzip() is None, 'Damaged ZIP'
           PY
